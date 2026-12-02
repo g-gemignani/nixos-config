@@ -19,7 +19,7 @@
     htop
     tmux
     tree
-    silver-searcher
+    silver-searcher-ng
     # Chrome crashes on Wayland with GTK4. GTK3 is stable.
     (google-chrome.override { commandLineArgs = "--gtk-version=3"; })
     flameshot

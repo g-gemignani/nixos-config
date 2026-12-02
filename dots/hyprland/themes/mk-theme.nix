@@ -79,11 +79,12 @@ in
 
   qt = {
     enable = true;
-    platformTheme.name = "gtk2";
-    style.name = "gtk2";
+    # Qt's own GTK 3 theme. Nixpkgs 26.11 removed the gtk2 style plugins.
+    platformTheme.name = "gtk3";
   };
 
   pointerCursor = {
+    enable = true;
     gtk.enable = true;
     x11.enable = true;
     package = cursorPackage;
