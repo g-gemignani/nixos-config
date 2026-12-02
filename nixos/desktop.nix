@@ -12,8 +12,8 @@
     keyMap = "de";
   };
 
-  # Enable the X11 windowing system (required base even for Wayland/Hyprland).
-  services.xserver.enable = true;
+  # No services.xserver.enable: GDM and both sessions run on Wayland, and
+  # XWayland covers the X11 apps.
 
   # Expose both GNOME and Hyprland in the greeter.
   services.displayManager.gdm.enable = true;
@@ -73,6 +73,10 @@
       };
     };
   };
+
+  # The D-Bus service of blueman. GNOME has its own Bluetooth panel. The
+  # applet for the Hyprland session is in dots/hyprland/core.nix.
+  services.blueman.enable = true;
 
   # Keep generic Wayland app support enabled across desktop sessions.
   environment.sessionVariables = {

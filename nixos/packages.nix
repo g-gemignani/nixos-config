@@ -15,7 +15,6 @@
     glab
     # The simple-english hook of claude-config parses its input with jq.
     jq
-    pinentry-curses
     htop
     tmux
     tree
@@ -32,13 +31,13 @@
     uv
     poetry
     cargo
+    rustc
     gcc
     pkg-config
     code-cursor
     claude-code
     networkmanagerapplet
     wdisplays
-    blueman
     # sops for encrypting/decrypting secrets stored in the repo
     sops
     lsof

@@ -1,8 +1,8 @@
 # Hostname, DHCP, DNS, the firewall, and the one daemon allowed to listen.
-{ username, ... }:
+{ hostName, ... }:
 
 {
-  networking.hostName = "${username}"; # Define your hostname.
+  networking.hostName = hostName;
   # Pick only one of the below networking options.
   # networking.wireless.enable = true;  # Enables wireless support via wpa_supplicant.
   networking.networkmanager.enable = true; # Easiest to use and most distros use this by default.

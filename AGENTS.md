@@ -11,6 +11,7 @@ modules below.
 
 - OpenVPN units, the kill switch and `sops.secrets`: `nixos/vpn.nix`
 - Tunnel definitions: `vpn/regions.nix`, the one place a tunnel is named
+- Boot loader, the user and what both hosts share: `nixos/common.nix`
 - System packages and the modules that wrap one: `nixos/packages.nix`
 - Firewall, DNS and `sshd`: `nixos/network.nix`
 - Display manager, fonts, audio and portals: `nixos/desktop.nix`

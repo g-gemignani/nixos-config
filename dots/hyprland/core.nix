@@ -1,6 +1,5 @@
 {
   config,
-  inputs,
   lib,
   pkgs,
   theme,
@@ -9,7 +8,12 @@
 
 let
   terminal = lib.getExe config.programs.alacritty.package;
+  vm = config.custom.hyprland.vm;
   hyprbars = pkgs.hyprlandPlugins.hyprbars;
+  lua = lib.generators.toLua { };
+  exec = command: "hl.dsp.exec_cmd(${lua command})";
+  cliphist = lib.getExe pkgs.cliphist;
+  wlCopy = lib.getExe' pkgs.wl-clipboard "wl-copy";
   brightnessctl = lib.getExe pkgs.brightnessctl;
   flameshot = lib.getExe pkgs.flameshot;
   hyprctl = lib.getExe' config.wayland.windowManager.hyprland.package "hyprctl";
@@ -18,7 +22,6 @@ let
   wlogoutExe = lib.getExe pkgs.wlogout;
   thunarExe = lib.getExe pkgs.thunar;
   pactl = lib.getExe' pkgs.pulseaudio "pactl";
-  xdgOpen = lib.getExe' pkgs.xdg-utils "xdg-open";
   launchGnomeControlCenter = pkgs.writeShellScript "launch-gnome-control-center" ''
     set -eu
 
@@ -49,16 +52,6 @@ let
 
     exec ${wlogoutExe} --buttons-per-row 3
   '';
-  openFileManager = pkgs.writeShellScript "open-file-manager" ''
-    set -eu
-
-    if command -v ${thunarExe} >/dev/null 2>&1; then
-      ${thunarExe} "$HOME" >/dev/null 2>&1 &
-      exit 0
-    fi
-
-    exec ${xdgOpen} "$HOME"
-  '';
   saveFullscreenScreenshot = pkgs.writeShellScript "save-fullscreen-screenshot" ''
     set -eu
 
@@ -68,7 +61,45 @@ let
     mkdir -p "$dir"
     ${flameshot} full -p "$file"
   '';
+  # Arrange the screens with wdisplays, then run this. It stores the layout as
+  # a kanshi profile for this set of screens, and kanshi applies it when the
+  # same screens are connected again.
+  # shortcut: rotation is not saved, add "transform" when a screen is rotated.
+  saveDisplayLayout = pkgs.writeShellApplication {
+    name = "save-display-layout";
+    runtimeInputs = [
+      pkgs.jq
+      pkgs.gnused
+      pkgs.coreutils
+      pkgs.systemd
+    ];
+    text = ''
+      conf="''${XDG_CONFIG_HOME:-$HOME/.config}/kanshi/config"
+      mkdir -p "$(dirname "$conf")"
+      touch "$conf"
+
+      monitors=$(${hyprctl} monitors all -j)
+      # kanshi matches a screen by "make model serial", so two screens on
+      # the same port get two profiles. An empty field is "Unknown" there.
+      outputs=$(jq -r '
+        def f: if . == "" then "Unknown" else . end;
+        sort_by(.name)[]
+        | "  output \"\(.make | f) \(.model | f) \(.serial | f)\" "
+          + (if .disabled then "disable"
+             else "enable mode \(.width)x\(.height)@\(.refreshRate)Hz position \(.x),\(.y) scale \(.scale)" end)
+      ' <<<"$monitors")
+      name="layout_$(jq -r '[.[] | .make + .model + .serial] | sort | join("|")' <<<"$monitors" | sha1sum | cut -c1-8)"
+
+      # Replace the profile of this set of screens, if one exists.
+      sed -i "/^profile $name {/,/^}/d" "$conf"
+      printf 'profile %s {\n%s\n}\n' "$name" "$outputs" >>"$conf"
+
+      systemctl --user reload-or-restart kanshi.service
+      echo "Saved $name to $conf"
+    '';
+  };
   swayosd-client = lib.getExe' config.services.swayosd.package "swayosd-client";
+  hyprlandTarget = "wayland-session@hyprland.desktop.target";
   dimBrightness = "50%";
   dimTimeoutSeconds = 60;
   lockTimeoutSeconds = 300;
@@ -89,6 +120,10 @@ in
   systemd.user.services.hyprland-wallpaper = {
     Unit = {
       Description = "Hyprland wallpaper";
+      # Stop with the session. Without this, swaybg restarts every second
+      # after a logout, because it has no compositor to connect to.
+      PartOf = [ hyprlandTarget ];
+      After = [ hyprlandTarget ];
     };
 
     Service = {
@@ -96,19 +131,51 @@ in
       Restart = "on-failure";
       RestartSec = 1;
     };
+
+    Install.WantedBy = [ hyprlandTarget ];
   };
 
-  home.activation.restartHyprlandWallpaper = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    if systemctl --user show-environment | grep -q '^WAYLAND_DISPLAY='; then
-      systemctl --user restart hyprland-wallpaper.service || systemctl --user start hyprland-wallpaper.service
-    fi
+  # UWSM reaches this target only in the Hyprland session. The default,
+  # graphical-session.target, is also reached by GNOME, where waybar and
+  # hypridle fail and restart without end.
+  wayland.systemd.target = hyprlandTarget;
+
+  # These modules name graphical-session.target themselves. GNOME has its own
+  # agent, tray, Bluetooth panel, drive mounting and battery warning.
+  systemd.user.services.blueman-applet.Install.WantedBy = lib.mkForce [ hyprlandTarget ];
+  systemd.user.services.udiskie.Install.WantedBy = lib.mkForce [ hyprlandTarget ];
+  systemd.user.services.batsignal = lib.mkIf (!vm) {
+    Install.WantedBy = lib.mkForce [ hyprlandTarget ];
+  };
+  systemd.user.services.network-manager-applet.Install.WantedBy = lib.mkForce [ hyprlandTarget ];
+  systemd.user.services.polkit-gnome.Install.WantedBy = lib.mkForce [ hyprlandTarget ];
+
+  services.cliphist.enable = true;
+  # Needs services.blueman in nixos/desktop.nix for the D-Bus side.
+  services.blueman-applet.enable = true;
+  # Mounts a removable drive when it is plugged in, with a tray icon.
+  services.udiskie.enable = true;
+  # Sends a notification at 15 % and at 5 % of battery. The VM has no battery.
+  services.batsignal.enable = !vm;
+  # Applies the profile in ~/.config/kanshi/config that matches the connected
+  # screens. save-display-layout writes those profiles. Home Manager does not
+  # own the file, so it stays writable.
+  services.kanshi.enable = true;
+  # kanshi stops with "failed to parse config file" when the file is missing.
+  home.activation.kanshiConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run mkdir -p "$HOME/.config/kanshi"
+    run touch "$HOME/.config/kanshi/config"
   '';
+  services.network-manager-applet.enable = true;
+  services.polkit-gnome.enable = true;
 
   home.packages =
     theme.packages
     ++ (with pkgs; [
       grim
-      polkit_gnome
+      # Screen recorder with a window, through the screencast portal.
+      kooha
+      saveDisplayLayout
       pavucontrol
       swaybg
       thunar
@@ -209,29 +276,34 @@ in
         general = {
           lock_cmd = "if ! ${isLocked}; then ${hyprlock}; fi";
           before_sleep_cmd = "loginctl lock-session";
-          after_sleep_cmd = "hyprctl dispatch dpms on; ${brightnessctl} -r";
+          after_sleep_cmd = "hyprctl dispatch dpms on" + lib.optionalString (!vm) "; ${brightnessctl} -r";
           ignore_dbus_inhibit = false;
         };
-        listener = [
-          {
+        # The VM has no backlight, and a QEMU guest resumes badly from DPMS
+        # off or suspend. It only locks.
+        listener =
+          lib.optional (!vm) {
             timeout = dimTimeoutSeconds;
             on-timeout = "${brightnessctl} -s s ${dimBrightness}";
             on-resume = "${brightnessctl} -r";
           }
-          {
-            timeout = lockTimeoutSeconds;
-            on-timeout = "loginctl lock-session";
-          }
-          {
-            timeout = screenOffTimeoutSeconds;
-            on-timeout = "hyprctl dispatch dpms off";
-            on-resume = "hyprctl dispatch dpms on; ${brightnessctl} -r";
-          }
-          {
-            timeout = sleepTimeoutSeconds;
-            on-timeout = "systemctl suspend";
-          }
-        ];
+          ++ [
+            {
+              timeout = lockTimeoutSeconds;
+              on-timeout = "loginctl lock-session";
+            }
+          ]
+          ++ lib.optionals (!vm) [
+            {
+              timeout = screenOffTimeoutSeconds;
+              on-timeout = "hyprctl dispatch dpms off";
+              on-resume = "hyprctl dispatch dpms on; ${brightnessctl} -r";
+            }
+            {
+              timeout = sleepTimeoutSeconds;
+              on-timeout = "systemctl suspend";
+            }
+          ];
       };
   };
 
@@ -250,7 +322,10 @@ in
 
   wayland.windowManager.hyprland = {
     enable = true;
-    configType = "hyprlang";
+    # Hyprland 0.57 dropped hyprland.conf and reads only hyprland.lua.
+    configType = "lua";
+    # Home Manager writes hl.plugin.load at the top of the file, so the
+    # hyprbars options and window rules below find the plugin.
     plugins = [ hyprbars ];
     systemd.enable = false;
     # The NixOS GNOME and Hyprland modules install the portals. With a package here, Home
@@ -259,111 +334,104 @@ in
     # flameshot hangs.
     portalPackage = null;
     xwayland.enable = true;
-    settings = theme.hyprlandSettings // {
-      "$mod" = "ALT";
 
-      monitor = [
-        "HDMI-A-2,preferred,0x0,1"
-        "eDP-1,preferred,1920x0,1"
-        ",preferred,auto,1"
-      ];
+    settings.config = lib.recursiveUpdate theme.hyprlandConfig (
+      {
+        xwayland.force_zero_scaling = true;
 
-      exec-once = [
-        "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP"
-        "${lib.getExe' pkgs.polkit_gnome "polkit-gnome-authentication-agent-1"}"
-        "${lib.getExe pkgs.networkmanagerapplet}"
-        "systemctl --user restart hyprland-wallpaper.service || systemctl --user start hyprland-wallpaper.service"
-      ];
-
-      env = [
-        "XCURSOR_SIZE,${toString theme.pointerCursor.size}"
-        "XDG_CURRENT_DESKTOP,Hyprland"
-        "NIXOS_OZONE_WL,1"
-        "WLR_NO_HARDWARE_CURSORS,1"
-      ];
-
-      xwayland = {
-        force_zero_scaling = true;
-      };
-
-      input = {
-        kb_layout = "de,us";
-        kb_options = "grp:ctrl_space_toggle";
-        follow_mouse = 1;
-        touchpad = {
-          natural_scroll = true;
-          tap-to-click = true;
+        input = {
+          kb_layout = "de,us";
+          kb_options = "grp:ctrl_space_toggle";
+          follow_mouse = 1;
+          touchpad = {
+            natural_scroll = true;
+            tap_to_click = true;
+          };
         };
-      };
 
-      dwindle = {
-        preserve_split = true;
-      };
+        dwindle.preserve_split = true;
 
-      misc = {
-        disable_hyprland_logo = true;
-        disable_splash_rendering = true;
-        on_focus_under_fullscreen = 1;
-      };
+        misc = {
+          disable_hyprland_logo = true;
+          disable_splash_rendering = true;
+          on_focus_under_fullscreen = 1;
+        };
 
-      binds = {
-        movefocus_cycles_fullscreen = true;
-      };
+        binds.movefocus_cycles_fullscreen = true;
+      }
+      # virtio-gpu with virgl draws hardware cursors wrong and renders slowly.
+      // lib.optionalAttrs vm {
+        cursor.no_hardware_cursors = true;
+        decoration.blur.enabled = false;
+      }
+    );
 
-      bind = [
-        "$mod,Return,exec,${terminal}"
-        "$mod,B,exec,google-chrome-stable"
-        "$mod,comma,exec,${launchGnomeControlCenter}"
-        "$mod,N,exec,${openFileManager}"
-        "$mod,TAB,cyclenext"
-        "$mod,TAB,bringactivetotop"
-        "$mod SHIFT,TAB,cyclenext,prev"
-        "$mod SHIFT,TAB,bringactivetotop"
-        "$mod,SPACE,exec,wofi --show drun"
-        "$mod,BackSpace,exec,${lib.getExe config.programs.hyprlock.package}"
-        "$mod,L,exec,loginctl lock-session && systemctl suspend"
-        "$mod,Q,killactive"
-        "$mod,F,fullscreen,1"
-        "$mod,V,togglefloating"
-        "$mod,P,pseudo"
-        "$mod,left,movefocus,l"
-        "$mod,right,movefocus,r"
-        "$mod,up,movefocus,u"
-        "$mod,down,movefocus,d"
-        "$mod SHIFT,left,movewindow,l"
-        "$mod SHIFT,right,movewindow,r"
-        "$mod SHIFT,up,movewindow,u"
-        "$mod SHIFT,down,movewindow,d"
-        "$mod,1,workspace,1"
-        "$mod,2,workspace,2"
-        "$mod,3,workspace,3"
-        "$mod,4,workspace,4"
-        "$mod,5,workspace,5"
-        "$mod SHIFT,1,movetoworkspace,1"
-        "$mod SHIFT,2,movetoworkspace,2"
-        "$mod SHIFT,3,movetoworkspace,3"
-        "$mod SHIFT,4,movetoworkspace,4"
-        "$mod SHIFT,5,movetoworkspace,5"
-        ",Print,exec,${saveFullscreenScreenshot}"
-        "SHIFT,Print,exec,${flameshot} gui"
-      ];
+    extraConfig =
+      theme.hyprlandLua
+      + ''
+        hl.monitor({ output = "HDMI-A-2", mode = "preferred", position = "0x0", scale = 1 })
+        hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto-right", scale = 1 })
+        hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
 
-      bindel = [
-        ",XF86MonBrightnessUp,exec,${brightnessctl} s +10%; ${swayosd-client} --brightness +0"
-        ",XF86MonBrightnessDown,exec,${brightnessctl} s 10%-; ${swayosd-client} --brightness +0"
-        ",XF86AudioRaiseVolume,exec,${pactl} set-sink-volume @DEFAULT_SINK@ +5%; ${swayosd-client} --output-volume +0"
-        ",XF86AudioLowerVolume,exec,${pactl} set-sink-volume @DEFAULT_SINK@ -5%; ${swayosd-client} --output-volume +0"
-      ];
+        hl.env("XCURSOR_SIZE", "${toString theme.pointerCursor.size}")
 
-      bindl = [
-        ",XF86AudioMute,exec,${pactl} set-sink-mute @DEFAULT_SINK@ toggle; ${swayosd-client} --output-volume +0"
-        ",XF86AudioMicMute,exec,${pactl} set-source-mute @DEFAULT_SOURCE@ toggle; ${swayosd-client} --input-volume +0"
-      ];
+        local mod = "SUPER"
+        local function key(k) return mod .. " + " .. k end
 
-      bindm = [
-        "$mod,mouse:272,movewindow"
-        "$mod,mouse:273,resizewindow"
-      ];
-    };
+        hl.bind(key("Return"), ${exec terminal})
+        hl.bind(key("B"), ${exec "google-chrome-stable"})
+        hl.bind(key("comma"), ${exec "${launchGnomeControlCenter}"})
+        hl.bind(key("N"), ${exec thunarExe})
+        hl.bind(key("TAB"), function()
+          hl.dispatch(hl.dsp.window.cycle_next())
+          hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top" }))
+        end)
+        hl.bind(key("SHIFT + TAB"), function()
+          hl.dispatch(hl.dsp.window.cycle_next({ next = false }))
+          hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top" }))
+        end)
+        hl.bind(key("SPACE"), ${exec "wofi --show drun"})
+        hl.bind(key("BackSpace"), ${exec (lib.getExe config.programs.hyprlock.package)})
+        hl.bind(key("L"), ${
+          exec ("loginctl lock-session" + lib.optionalString (!vm) " && systemctl suspend")
+        })
+        hl.bind(key("Q"), hl.dsp.window.close())
+        hl.bind(key("F"), hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
+        hl.bind(key("V"), hl.dsp.window.float({ action = "toggle" }))
+        hl.bind(key("P"), hl.dsp.window.pseudo())
+        hl.bind(key("G"), hl.dsp.group.toggle())
+        hl.bind(key("bracketleft"), hl.dsp.group.prev())
+        hl.bind(key("bracketright"), hl.dsp.group.next())
+        hl.bind(key("SHIFT + V"), ${exec "${cliphist} list | wofi --dmenu | ${cliphist} decode | ${wlCopy}"})
+        for _, direction in ipairs({ "left", "right", "up", "down" }) do
+          hl.bind(key(direction), hl.dsp.focus({ direction = direction }))
+          hl.bind(key("SHIFT + " .. direction), hl.dsp.window.move({ direction = direction }))
+        end
+        for i = 1, 5 do
+          hl.bind(key(i), hl.dsp.focus({ workspace = i }))
+          hl.bind(key("SHIFT + " .. i), hl.dsp.window.move({ workspace = i }))
+        end
+        hl.bind("Print", ${exec "${saveFullscreenScreenshot}"})
+        hl.bind("SHIFT + Print", ${exec "${flameshot} gui"})
+
+        hl.bind("XF86AudioRaiseVolume", ${exec "${pactl} set-sink-volume @DEFAULT_SINK@ +5%; ${swayosd-client} --output-volume +0"}, { locked = true, repeating = true })
+        hl.bind("XF86AudioLowerVolume", ${exec "${pactl} set-sink-volume @DEFAULT_SINK@ -5%; ${swayosd-client} --output-volume +0"}, { locked = true, repeating = true })
+        hl.bind("XF86AudioMute", ${exec "${pactl} set-sink-mute @DEFAULT_SINK@ toggle; ${swayosd-client} --output-volume +0"}, { locked = true })
+        hl.bind("XF86AudioMicMute", ${exec "${pactl} set-source-mute @DEFAULT_SOURCE@ toggle; ${swayosd-client} --input-volume +0"}, { locked = true })
+
+        hl.bind(key("mouse:272"), hl.dsp.window.drag(), { mouse = true })
+        hl.bind(key("mouse:273"), hl.dsp.window.resize(), { mouse = true })
+      ''
+      # The VM has no backlight.
+      + lib.optionalString (!vm) ''
+        hl.bind("XF86MonBrightnessUp", ${exec "${brightnessctl} s +10%; ${swayosd-client} --brightness +0"}, { locked = true, repeating = true })
+        hl.bind("XF86MonBrightnessDown", ${exec "${brightnessctl} s 10%-; ${swayosd-client} --brightness +0"}, { locked = true, repeating = true })
+      ''
+      # Short animations, because virgl renders slowly.
+      + lib.optionalString vm ''
+        for _, leaf in ipairs({ "windows", "windowsOut", "border", "fade", "workspaces" }) do
+          hl.animation({ leaf = leaf, enabled = true, speed = 2, bezier = "easeOut" })
+        end
+      '';
   };
 }

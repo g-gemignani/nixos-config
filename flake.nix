@@ -6,20 +6,12 @@
     # Codex and Claude Code move faster than a stable release takes fixes.
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-    flake-compat = {
-      url = "github:NixOS/flake-compat";
-      flake = false;
-    };
-
     home-manager.url = "github:nix-community/home-manager/release-26.11";
     # Make sure home-manager uses the same nixpkgs
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
 
-    # Both follow nixpkgs. Without it the lock carries a second and a third
-    # copy of nixpkgs, which is a download and an evaluation for nothing.
-    hyprshell.url = "github:H3rmt/hyprshell/hyprshell-release";
-    hyprshell.inputs.nixpkgs.follows = "nixpkgs";
-
+    # Follows nixpkgs. Without it the lock carries a second copy of nixpkgs,
+    # which is a download and an evaluation for nothing.
     sops-nix.url = "github:Mic92/sops-nix";
     sops-nix.inputs.nixpkgs.follows = "nixpkgs";
 
@@ -53,12 +45,13 @@
         home-manager.nixosModules.home-manager
         ./home.nix
       ];
+      # The attribute name is the hostname, so update_all finds the host.
       host =
-        modules:
+        hostName: modules:
         nixpkgs.lib.nixosSystem {
           inherit system;
           modules = common ++ modules;
-          specialArgs = { inherit inputs username; };
+          specialArgs = { inherit username hostName; };
         };
     in
     {
@@ -77,14 +70,13 @@
         ];
       };
 
-      nixosConfigurations = {
-        ${username} = host [
+      nixosConfigurations = builtins.mapAttrs host {
+        ${username} = [
           ./nixos/configuration.nix
           sops-nix.nixosModules.sops
         ];
-        # The work VM on the company laptop, see nixos/vm.nix. The name is its
-        # hostname, so update_all finds it.
-        "${username}-vm" = host [ ./nixos/vm.nix ];
+        # The work VM on the company laptop, see nixos/vm.nix.
+        "${username}-vm" = [ ./nixos/vm.nix ];
       };
     };
 }

@@ -7,15 +7,15 @@ straight from this repository. Nothing is copied to `/etc/nixos`.
 
 | Path | What it holds |
 |---|---|
-| `flake.nix` | Inputs, and the one host: `nixosConfigurations.gemignani` |
+| `flake.nix` | Inputs, and the two hosts: the laptop `gemignani` and the work VM `gemignani-vm` |
 | `nixos/` | System modules, one subject per file |
 | `home.nix` | The Home Manager user, and the dotfiles it writes |
 | `dots/` | Per-program user configuration |
 | `vpn/` | Tunnel definitions and the public OpenVPN profiles |
 | `secrets/` | sops-encrypted files. Never commit plain text here |
-| `default.nix`, `shell.nix` | Entry points for `nix-build` and `nix-shell` |
 
-`nixos/configuration.nix` imports the other files in `nixos/`. `home.nix`
+`nixos/configuration.nix` is the laptop and `nixos/vm.nix` is the work VM.
+Both import `nixos/common.nix`, which holds what the two hosts share. `home.nix`
 imports the files in `dots/`.
 
 ## Daily use

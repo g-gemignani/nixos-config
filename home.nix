@@ -1,6 +1,5 @@
 {
   pkgs,
-  inputs,
   username,
   ...
 }:
@@ -11,9 +10,6 @@
   # time and the overlays and allowUnfree in flake.nix apply here too.
   home-manager.useGlobalPkgs = true;
   home-manager.useUserPackages = true;
-  home-manager.extraSpecialArgs = {
-    inherit inputs;
-  };
 
   home-manager.users.${username} = {
     home.stateVersion = "25.05";
@@ -61,7 +57,6 @@
     };
 
     imports = [
-      inputs.hyprshell.homeModules.hyprshell
       ./dots/alacritty.nix
       ./dots/gnome.nix
       ./dots/hyprland.nix

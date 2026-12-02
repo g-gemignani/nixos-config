@@ -13,27 +13,13 @@
 {
   imports = [
     (modulesPath + "/profiles/qemu-guest.nix")
-    ./desktop.nix
-    ./network.nix
-    ./nix-settings.nix
-    ./packages.nix
+    ./common.nix
   ];
-
-  # The VM has its own OVMF variable file, but systemd-boot also installs the
-  # fallback loader, so the disk boots even with fresh variables.
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.efi.canTouchEfiVariables = false;
 
   # The VM disk is 97 GB, and seven generations filled it. Keep fewer.
   boot.loader.systemd-boot.configurationLimit = 3;
   nix.gc.dates = lib.mkForce "daily";
   nix.gc.options = lib.mkForce "--delete-older-than 3d";
-  # Claude Code scratchpads and viewer images reached 6.5 GB in /tmp. Delete
-  # files older than 2 days. The age is per file, so live sessions keep theirs.
-  systemd.tmpfiles.rules = [
-    "e /tmp/claude-1000 - - - 2d"
-    "e /tmp/claude-viewer - - - 2d"
-  ];
 
   fileSystems."/" = {
     device = "/dev/disk/by-label/nixos";
@@ -49,6 +35,8 @@
   };
 
   zramSwap.enable = true;
+
+  home-manager.users.${username}.custom.hyprland.vm = true;
 
   # The SPICE agent lets the viewer send its window size, so QEMU and GNOME
   # resize the guest screen to fit. The clipboard still does not work on Wayland.
@@ -88,16 +76,9 @@
   };
   networking.firewall.allowedTCPPorts = [ 22 ];
 
-  networking.hostName = lib.mkForce "${username}-vm";
-
   users.users.${username} = {
-    isNormalUser = true;
     # Fixed, because the installer copies ~/Coding in with this owner.
     uid = 1000;
-    extraGroups = [
-      "wheel"
-      "networkmanager"
-    ];
     # Only for the first login. Change it with passwd straight away: this
     # value is readable in the nix store.
     initialPassword = "nixos";

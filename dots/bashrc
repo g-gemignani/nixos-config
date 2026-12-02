@@ -131,10 +131,6 @@ validate_nix_config() (
   echo -e "\nChecking flake outputs..."
   nix flake check || return 1
 
-  echo -e "\nChecking compatibility entrypoints..."
-  nix-instantiate --eval default.nix >/dev/null || return 1
-  nix-instantiate --eval shell.nix >/dev/null || return 1
-
   echo -e "Validation complete!"
 )
 

@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  inputs,
   ...
 }:
 
@@ -24,6 +23,12 @@ in
       description = "Selected Hyprland theme variant shared by Hyprland and Alacritty.";
     };
 
+    vm = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Fit Hyprland to a QEMU guest: no backlight, no suspend, no hardware cursor, less GPU work.";
+    };
+
     # The loaded theme, so dots/alacritty.nix does not have to know where the
     # theme files live or how they are called.
     themeData = lib.mkOption {
@@ -39,7 +44,6 @@ in
     (import ./hyprland/core.nix {
       inherit
         config
-        inputs
         lib
         pkgs
         theme

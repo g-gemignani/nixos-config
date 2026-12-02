@@ -1,48 +1,24 @@
 # Edit this configuration file to define what should be installed on
 # your system. Help is available in the configuration.nix(5) man page, on
 # https://search.nixos.org/options and in the NixOS manual (`nixos-help`).
-{ username, ... }:
+{ ... }:
 
 {
   imports = [
     # Include the results of the hardware scan.
     ./hardware-configuration.nix
-    ./desktop.nix
-    ./network.nix
-    ./nix-settings.nix
-    ./packages.nix
+    ./common.nix
     ./personal.nix
     ./vpn.nix
     ./disk-encryption.nix
   ];
 
-  # Use the systemd-boot EFI boot loader.
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.efi.canTouchEfiVariables = false;
-
   # The ESP is 487 MB and each generation puts a kernel and an initrd on it.
   # Without a limit the partition fills up and the next rebuild fails.
   boot.loader.systemd-boot.configurationLimit = 10;
 
-  # This kernel does not support the Arrow Lake GPU (7d51) without a flag.
-  # Without the driver, GNOME runs on simpledrm: it cannot turn off the
-  # backlight on lock and it cannot find the real size of the screen.
-  # Remove these parameters when the kernel supports 7d51 by default.
-  boot.kernelParams = [
-    "xe.force_probe=7d51"
-    "i915.force_probe=!7d51"
-  ];
-
-  # Define a user account. Don't forget to set a password with 'passwd'.
-  users.users = {
-    "${username}" = {
-      isNormalUser = true;
-      extraGroups = [
-        "wheel"
-        "networkmanager"
-      ]; # Enable 'sudo' for the user.
-    };
-  };
+  # Firmware updates for the laptop: fwupdmgr refresh, then fwupdmgr update.
+  services.fwupd.enable = true;
 
   # polkit and sudo are on by default. Only hyprlock needs a line: it must
   # authenticate against PAM to unlock the screen.

@@ -301,7 +301,10 @@ in
       ];
       modules-center = [ "clock" ];
       modules-right = [
+        "hyprland/language"
         "pulseaudio"
+        "battery"
+        "power-profiles-daemon"
         "network"
         "cpu"
         "memory"
@@ -352,6 +355,23 @@ in
         on-click = "pavucontrol";
       };
 
+      "hyprland/language" = {
+        format = "{short}";
+      };
+      # Waybar hides this module on a machine with no battery, like the VM.
+      battery = {
+        format = "BAT {capacity}%";
+        format-charging = "CHG {capacity}%";
+        states = {
+          warning = 20;
+          critical = 10;
+        };
+      };
+      # A click moves to the next profile of power-profiles-daemon.
+      "power-profiles-daemon" = {
+        format = "{profile}";
+        tooltip-format = "Power profile: {profile}";
+      };
       tray = {
         spacing = 10;
       };
@@ -426,6 +446,9 @@ in
     #clock,
     #pulseaudio,
     #network,
+    #language,
+    #battery,
+    #power-profiles-daemon,
     #cpu,
     #memory,
     #tray,
@@ -461,39 +484,33 @@ in
     #window {
       color: ${colors.muted};
     }
+    #battery.critical:not(.charging) {
+      background: #ff6b81;
+      color: ${colors.background};
+    }
   '';
 
-  hyprlandSettings = {
-    layerrule = [
-      "blur on, match:namespace waybar"
-      "ignore_alpha 0, match:namespace waybar"
-      "blur on, match:namespace notifications"
-      "ignore_alpha 0, match:namespace notifications"
-      "blur on, match:namespace launcher"
-      "ignore_alpha 0, match:namespace launcher"
-    ];
-
+  # Hyprland 0.57 reads only Lua. hyprlandConfig becomes one hl.config({ ... })
+  # call. hyprlandLua holds the calls that are not plain options.
+  hyprlandConfig = {
     plugin.hyprbars = {
       bar_color = rgba colors.surface "dd";
-      "col.text" = rgb colors.primary;
+      col.text = rgb colors.primary;
       bar_height = 25;
       bar_text_font = sansFont;
       bar_text_size = 11;
       bar_part_of_window = false;
       bar_precedence_over_border = false;
-      hyprbars-button = [
-        "rgb(ff6b81),12,,hyprctl dispatch killactive"
-        "rgb(f9e2af),12,,hyprctl dispatch fullscreen 1"
-        "rgb(a6e3a1),12,,hyprctl dispatch togglegroup"
-      ];
     };
 
     general = {
       border_size = 2;
       gaps_in = 10;
       gaps_out = 16;
-      "col.active_border" = rgb colors.primary;
-      "col.inactive_border" = rgb colors.border;
+      col = {
+        active_border = rgb colors.primary;
+        inactive_border = rgb colors.border;
+      };
       layout = "dwindle";
     };
 
@@ -504,27 +521,29 @@ in
       shadow.enabled = false;
     };
 
-    animations = {
-      enabled = true;
-      bezier = [ "easeOut,0.22,1,0.36,1" ];
-      animation = [
-        "windows,1,5,easeOut"
-        "windowsOut,1,5,easeOut,popin 80%"
-        "border,1,8,easeOut"
-        "fade,1,5,easeOut"
-        "workspaces,1,5,easeOut"
-      ];
-    };
-
-    windowrule = [
-      "hyprbars:no_bar on, match:float 1"
-      "hyprbars:bar_color ${rgba colors.surface "dd"}, match:focus 0"
-      "hyprbars:title_color ${rgb colors.primary}, match:focus 0"
-      "hyprbars:bar_color ${rgba colors.primary "ee"}, match:focus 1"
-      "hyprbars:title_color ${rgb colors.background}, match:focus 1"
-      "float on, match:class ^(pavucontrol)$"
-      "float on, match:class ^(org\\.gnome\\.Calculator)$"
-      "size 900 600, match:class ^(pavucontrol)$"
-    ];
+    animations.enabled = true;
   };
+
+  hyprlandLua = ''
+    hl.curve("easeOut", { type = "bezier", points = { {0.22, 1}, {0.36, 1} } })
+    hl.animation({ leaf = "windows",    enabled = true, speed = 5, bezier = "easeOut" })
+    hl.animation({ leaf = "windowsOut", enabled = true, speed = 5, bezier = "easeOut", style = "popin 80%" })
+    hl.animation({ leaf = "border",     enabled = true, speed = 8, bezier = "easeOut" })
+    hl.animation({ leaf = "fade",       enabled = true, speed = 5, bezier = "easeOut" })
+    hl.animation({ leaf = "workspaces", enabled = true, speed = 5, bezier = "easeOut" })
+
+    for _, namespace in ipairs({ "waybar", "notifications", "launcher" }) do
+      hl.layer_rule({ match = { namespace = namespace }, blur = true, ignore_alpha = 0 })
+    end
+
+    hl.plugin.hyprbars.add_button({ bg_color = "rgb(ff6b81)", fg_color = "${rgb colors.background}", size = 12, icon = "", action = "hyprctl dispatch 'hl.dsp.window.close()'" })
+    hl.plugin.hyprbars.add_button({ bg_color = "rgb(f9e2af)", fg_color = "${rgb colors.background}", size = 12, icon = "", action = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })']] })
+    hl.plugin.hyprbars.add_button({ bg_color = "rgb(a6e3a1)", fg_color = "${rgb colors.background}", size = 12, icon = "", action = "hyprctl dispatch 'hl.dsp.group.toggle()'" })
+
+    hl.window_rule({ match = { float = true }, ["hyprbars:no_bar"] = true })
+    hl.window_rule({ match = { focus = false }, ["hyprbars:bar_color"] = "${rgba colors.surface "dd"}", ["hyprbars:title_color"] = "${rgb colors.primary}" })
+    hl.window_rule({ match = { focus = true }, ["hyprbars:bar_color"] = "${rgba colors.primary "ee"}", ["hyprbars:title_color"] = "${rgb colors.background}" })
+    hl.window_rule({ match = { class = "^(pavucontrol)$" }, float = true, size = "900 600" })
+    hl.window_rule({ match = { class = "^(org\\.gnome\\.Calculator)$" }, float = true })
+  '';
 }
