@@ -19,28 +19,6 @@ mkTheme {
   monoFont = "FiraCode Nerd Font";
   surfaceOverlay = "rgba(33, 31, 36, 0.84)";
   wallpaper = ../wallpapers/dank-material-rain-anime.jpg;
-  terminalPalette = {
-    normal = {
-      black = "#1e1e1e";
-      red = "#cd3131";
-      green = "#0dbc79";
-      yellow = "#c19c00";
-      blue = "#2472c8";
-      magenta = "#bc3fbc";
-      cyan = "#11a8cd";
-      white = "#d4d4d4";
-    };
-    bright = {
-      black = "#666666";
-      red = "#f14c4c";
-      green = "#23d18b";
-      yellow = "#f5f543";
-      blue = "#3b8eea";
-      magenta = "#d670d6";
-      cyan = "#29b8db";
-      white = "#e5e5e5";
-    };
-  };
   extraPackages = with pkgs; [
     bibata-cursors
     fira-code

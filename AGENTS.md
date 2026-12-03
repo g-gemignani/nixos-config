@@ -42,7 +42,6 @@ modules below.
   so a new entry needs no shell change.
 - `custom.hyprland.theme` picks a file in `dots/hyprland/themes/`. The option
   is an enum built by reading that directory, so a new file is a new choice.
-  Alacritty reads the loaded theme through `custom.hyprland.themeData`.
 
 ## Before you hand back
 

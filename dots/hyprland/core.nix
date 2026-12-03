@@ -7,7 +7,7 @@
 }:
 
 let
-  terminal = lib.getExe config.programs.alacritty.package;
+  terminal = lib.getExe config.programs.kitty.package;
   vm = config.custom.hyprland.vm;
   hyprbars = pkgs.hyprlandPlugins.hyprbars;
   lua = lib.generators.toLua { };

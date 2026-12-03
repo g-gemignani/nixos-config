@@ -57,8 +57,9 @@ runner.
 ## Themes
 
 `dots/hyprland/themes/` holds one theme per file, built by `mk-theme.nix`.
-`home.nix` selects one with `custom.hyprland.theme`. Hyprland and Alacritty
-both read that selection, so the terminal follows the desktop.
+`home.nix` selects one with `custom.hyprland.theme`. The terminal, kitty, does
+not follow the theme. `dots/kitty/` holds the same configuration as kitty on
+the host laptop.
 
 ## VPN
 

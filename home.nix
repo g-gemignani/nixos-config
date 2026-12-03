@@ -57,7 +57,7 @@
     };
 
     imports = [
-      ./dots/alacritty.nix
+      ./dots/kitty.nix
       ./dots/gnome.nix
       ./dots/hyprland.nix
       ./dots/keepass.nix

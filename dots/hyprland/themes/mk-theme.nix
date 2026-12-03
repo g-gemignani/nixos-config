@@ -15,8 +15,6 @@
   cursorName ? "Bibata-Modern-Ice",
   cursorPackage ? pkgs.bibata-cursors,
   cursorSize ? 24,
-  terminalPalette,
-  terminalOpacity ? 0.96,
 }:
 
 let
@@ -27,35 +25,6 @@ in
   inherit name wallpaper;
 
   packages = extraPackages;
-
-  alacrittySettings = {
-    font = {
-      size = 10;
-      normal = {
-        family = monoFont;
-        style = "Medium";
-      };
-    };
-    window.opacity = terminalOpacity;
-    colors = {
-      primary = {
-        background = colors.background;
-        foreground = colors.text;
-        dim_foreground = colors.muted;
-        bright_foreground = colors.text;
-      };
-      cursor = {
-        text = colors.background;
-        cursor = colors.primary;
-      };
-      selection = {
-        text = colors.background;
-        background = colors.primary;
-      };
-      normal = terminalPalette.normal;
-      bright = terminalPalette.bright;
-    };
-  };
 
   gtk = {
     enable = true;

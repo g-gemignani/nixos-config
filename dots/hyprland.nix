@@ -20,7 +20,7 @@ in
     theme = lib.mkOption {
       type = lib.types.enum themeNames;
       default = "dank-material";
-      description = "Selected Hyprland theme variant shared by Hyprland and Alacritty.";
+      description = "Selected Hyprland theme variant.";
     };
 
     vm = lib.mkOption {
@@ -29,8 +29,8 @@ in
       description = "Fit Hyprland to a QEMU guest: no backlight, no suspend, no hardware cursor, less GPU work.";
     };
 
-    # The loaded theme, so dots/alacritty.nix does not have to know where the
-    # theme files live or how they are called.
+    # The loaded theme, so other modules do not have to know where the theme
+    # files live or how they are called.
     themeData = lib.mkOption {
       type = lib.types.attrs;
       internal = true;

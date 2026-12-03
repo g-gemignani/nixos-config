@@ -19,6 +19,13 @@
   services.displayManager.gdm.enable = true;
   services.displayManager.defaultSession = "gnome";
   services.desktopManager.gnome.enable = true;
+  # kitty from dots/kitty.nix is the only terminal.
+  environment.gnome.excludePackages = [ pkgs.gnome-console ];
+  # GNOME and Hyprland (through UWSM) open a terminal with xdg-terminal-exec.
+  xdg.terminal-exec = {
+    enable = true;
+    settings.default = [ "kitty.desktop" ];
+  };
 
   # Enable Hyprland.
   programs.hyprland = {
@@ -48,6 +55,8 @@
       noto-fonts
       noto-fonts-cjk-sans
       noto-fonts-color-emoji
+      # Ubuntu Mono, the font of dots/kitty/kitty.conf.
+      ubuntu-classic
     ];
     fontconfig = {
       antialias = true;
