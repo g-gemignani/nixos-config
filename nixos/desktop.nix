@@ -1,5 +1,10 @@
 # Display manager, the two sessions, sound, input, fonts and portals.
-{ pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 {
   # Set your time zone.
@@ -33,6 +38,19 @@
     withUWSM = true;
     xwayland.enable = true; # For X11 app compatibility.
   };
+
+  # The Hyprland package ships a plain session next to the uwsm one. The
+  # Hyprland services bind to the uwsm session, so the plain one does not work.
+  # shortcut: replaces the whole list, so a new desktop needs its session here.
+  services.displayManager.sessionPackages = lib.mkForce [
+    pkgs.gnome-session.sessions
+    (pkgs.symlinkJoin {
+      name = "hyprland-uwsm-session";
+      paths = [ config.programs.hyprland.package ];
+      postBuild = ''rm "$out/share/wayland-sessions/hyprland.desktop"'';
+      passthru.providedSessions = [ "hyprland-uwsm" ];
+    })
+  ];
 
   # Keep the greeter and Wayland session on the same keyboard layouts.
   services.xserver.xkb.layout = "de,us";
