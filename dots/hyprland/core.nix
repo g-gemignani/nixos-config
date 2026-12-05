@@ -360,8 +360,11 @@ in
         binds.movefocus_cycles_fullscreen = true;
       }
       # virtio-gpu with virgl draws hardware cursors wrong and renders slowly.
+      # The host viewer already draws the pointer of the absolute tablet, so a
+      # second guest pointer only lags behind it.
       // lib.optionalAttrs vm {
         cursor.no_hardware_cursors = true;
+        cursor.invisible = true;
         decoration.blur.enabled = false;
       }
     );
