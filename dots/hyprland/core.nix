@@ -169,6 +169,19 @@ in
   services.network-manager-applet.enable = true;
   services.polkit-gnome.enable = true;
 
+  # SUPER + TAB opens a switcher with every window, in order of last use, like
+  # Alt+Tab on GNOME. Releasing SUPER goes to the selected window.
+  services.hyprshell = {
+    enable = true;
+    settings = {
+      version = 4;
+      windows.switch = {
+        modifier = "super";
+        filter_by = [ ];
+      };
+    };
+  };
+
   home.packages =
     theme.packages
     ++ (with pkgs; [
@@ -280,30 +293,28 @@ in
           ignore_dbus_inhibit = false;
         };
         # The VM has no backlight, and a QEMU guest resumes badly from DPMS
-        # off or suspend. It only locks.
-        listener =
-          lib.optional (!vm) {
+        # off or suspend. It does not lock on idle either: the host lock
+        # screen already guards it, so a second password only gets in the way.
+        listener = lib.optionals (!vm) [
+          {
             timeout = dimTimeoutSeconds;
             on-timeout = "${brightnessctl} -s s ${dimBrightness}";
             on-resume = "${brightnessctl} -r";
           }
-          ++ [
-            {
-              timeout = lockTimeoutSeconds;
-              on-timeout = "loginctl lock-session";
-            }
-          ]
-          ++ lib.optionals (!vm) [
-            {
-              timeout = screenOffTimeoutSeconds;
-              on-timeout = "hyprctl dispatch dpms off";
-              on-resume = "hyprctl dispatch dpms on; ${brightnessctl} -r";
-            }
-            {
-              timeout = sleepTimeoutSeconds;
-              on-timeout = "systemctl suspend";
-            }
-          ];
+          {
+            timeout = lockTimeoutSeconds;
+            on-timeout = "loginctl lock-session";
+          }
+          {
+            timeout = screenOffTimeoutSeconds;
+            on-timeout = "hyprctl dispatch dpms off";
+            on-resume = "hyprctl dispatch dpms on; ${brightnessctl} -r";
+          }
+          {
+            timeout = sleepTimeoutSeconds;
+            on-timeout = "systemctl suspend";
+          }
+        ];
       };
   };
 
@@ -378,6 +389,15 @@ in
 
         hl.env("XCURSOR_SIZE", "${toString theme.pointerCursor.size}")
 
+        -- A maximized window (SUPER + F) fills the space below the bar.
+        hl.workspace_rule({ workspace = "f[1]", gaps_out = 0, gaps_in = 0 })
+        hl.window_rule({
+          name = "no-gaps-f1",
+          match = { float = false, workspace = "f[1]" },
+          border_size = 0,
+          rounding = 0,
+        })
+
         local mod = "SUPER"
         local function key(k) return mod .. " + " .. k end
 
@@ -385,13 +405,39 @@ in
         hl.bind(key("B"), ${exec "google-chrome-stable"})
         hl.bind(key("comma"), ${exec "${launchGnomeControlCenter}"})
         hl.bind(key("N"), ${exec thunarExe})
-        hl.bind(key("TAB"), function()
-          hl.dispatch(hl.dsp.window.cycle_next())
-          hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top" }))
+        -- Hyprland has no minimize. The yellow title bar button calls
+        -- minimize_active, which hides the window in special:minimized. A hidden
+        -- window comes back to its workspace when it gets focus, for example from
+        -- the SUPER + TAB switcher. SUPER + M brings back the last one hidden.
+        local minimizedFrom = {}
+        local busy = false
+        local function restoreWindow(w)
+          busy = true
+          local id = minimizedFrom[w.address] or hl.get_active_workspace().id
+          minimizedFrom[w.address] = nil
+          hl.dispatch(hl.dsp.focus({ window = "address:" .. w.address }))
+          hl.dispatch(hl.dsp.window.move({ workspace = tostring(id) }))
+          busy = false
+        end
+        function minimize_active()
+          local w = hl.get_active_window()
+          if not w or not w.workspace or w.workspace.special then return end
+          busy = true
+          minimizedFrom[w.address] = w.workspace.id
+          hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized" }))
+          hl.dispatch(hl.dsp.workspace.toggle_special("minimized"))
+          busy = false
+        end
+        hl.on("window.active", function(w)
+          if not busy and w and w.workspace and w.workspace.name == "special:minimized" then
+            restoreWindow(w)
+          end
         end)
-        hl.bind(key("SHIFT + TAB"), function()
-          hl.dispatch(hl.dsp.window.cycle_next({ next = false }))
-          hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top" }))
+        hl.bind(key("M"), function()
+          local wins = hl.get_windows({ workspace = "special:minimized" })
+          if #wins == 0 then return end
+          table.sort(wins, function(a, b) return a.focus_history_id < b.focus_history_id end)
+          restoreWindow(wins[1])
         end)
         hl.bind(key("SPACE"), ${exec "wofi --show drun"})
         hl.bind(key("BackSpace"), ${exec (lib.getExe config.programs.hyprlock.package)})
@@ -400,16 +446,23 @@ in
         })
         hl.bind(key("Q"), hl.dsp.window.close())
         hl.bind(key("F"), hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
+        hl.bind(key("SHIFT + F"), hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))
         hl.bind(key("V"), hl.dsp.window.float({ action = "toggle" }))
         hl.bind(key("P"), hl.dsp.window.pseudo())
         hl.bind(key("G"), hl.dsp.group.toggle())
         hl.bind(key("bracketleft"), hl.dsp.group.prev())
         hl.bind(key("bracketright"), hl.dsp.group.next())
         hl.bind(key("SHIFT + V"), ${exec "${cliphist} list | wofi --dmenu | ${cliphist} decode | ${wlCopy}"})
-        for _, direction in ipairs({ "left", "right", "up", "down" }) do
-          hl.bind(key(direction), hl.dsp.focus({ direction = direction }))
-          hl.bind(key("SHIFT + " .. direction), hl.dsp.window.move({ direction = direction }))
-        end
+        -- SUPER + Left/Right go to the previous or next workspace.
+        hl.bind(key("left"), hl.dsp.focus({ workspace = "r-1" }))
+        hl.bind(key("right"), hl.dsp.focus({ workspace = "r+1" }))
+        hl.bind(key("up"), hl.dsp.focus({ direction = "up" }))
+        hl.bind(key("down"), hl.dsp.focus({ direction = "down" }))
+        hl.bind(key("SHIFT + up"), hl.dsp.window.move({ direction = "up" }))
+        hl.bind(key("SHIFT + down"), hl.dsp.window.move({ direction = "down" }))
+        -- SUPER + SHIFT + Left/Right take the window to the next workspace and follow it.
+        hl.bind(key("SHIFT + left"), hl.dsp.window.move({ workspace = "r-1" }))
+        hl.bind(key("SHIFT + right"), hl.dsp.window.move({ workspace = "r+1" }))
         for i = 1, 5 do
           hl.bind(key(i), hl.dsp.focus({ workspace = i }))
           hl.bind(key("SHIFT + " .. i), hl.dsp.window.move({ workspace = i }))

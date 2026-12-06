@@ -260,26 +260,41 @@ in
   waybarSettings = {
     mainBar = {
       exclusive = true;
-      height = 43;
+      # Flat and full width, like the GNOME top bar.
+      height = 30;
       layer = "top";
-      margin = "15 15 0 15";
       position = "top";
-      modules-left = [
-        "hyprland/workspaces"
-        "hyprland/window"
-      ];
+      modules-left = [ "hyprland/workspaces" ];
       modules-center = [ "clock" ];
       modules-right = [
         "hyprland/language"
         "pulseaudio"
-        "battery"
-        "power-profiles-daemon"
-        "network"
-        "cpu"
-        "memory"
+        "group/system"
         "tray"
         "custom/power"
       ];
+
+      # A click on SYS opens the drawer with the system modules.
+      "group/system" = {
+        orientation = "inherit";
+        drawer = {
+          click-to-reveal = true;
+          transition-left-to-right = false;
+        };
+        modules = [
+          "custom/system"
+          "battery"
+          "power-profiles-daemon"
+          "network"
+          "cpu"
+          "memory"
+        ];
+      };
+
+      "custom/system" = {
+        format = "SYS";
+        tooltip = false;
+      };
 
       "hyprland/workspaces" = {
         active-only = false;
@@ -289,11 +304,6 @@ in
         persistent-workspaces = {
           "*" = 5;
         };
-      };
-
-      "hyprland/window" = {
-        max-length = 60;
-        separate-outputs = true;
       };
 
       clock = {
@@ -324,8 +334,10 @@ in
         on-click = "pavucontrol";
       };
 
+      # Without a minimum width, GTK squeezes the two letters to "...".
       "hyprland/language" = {
         format = "{short}";
+        min-length = 2;
       };
       # Waybar hides this module on a machine with no battery, like the VM.
       battery = {
@@ -398,17 +410,14 @@ in
     }
 
     window#waybar {
-      background: transparent;
+      background: ${colors.background};
       color: ${colors.text};
     }
 
     .modules-left,
     .modules-center,
     .modules-right {
-      background: ${surfaceOverlay};
-      border: 1px solid ${colors.border};
-      border-radius: 14px;
-      padding: 0 8px;
+      padding: 0 6px;
     }
 
     #workspaces button,
@@ -421,12 +430,12 @@ in
     #cpu,
     #memory,
     #tray,
-    #custom-power,
-    #window {
+    #custom-system,
+    #custom-power {
       color: ${colors.text};
-      margin: 6px 4px;
-      padding: 6px 12px;
-      border-radius: 10px;
+      margin: 3px 2px;
+      padding: 0 10px;
+      border-radius: 8px;
     }
 
     #workspaces button {
@@ -444,15 +453,13 @@ in
     #network:hover,
     #cpu:hover,
     #memory:hover,
+    #custom-system:hover,
     #custom-power:hover,
     #clock:hover {
       background: ${colors.surfaceBright};
       color: ${colors.text};
     }
 
-    #window {
-      color: ${colors.muted};
-    }
     #battery.critical:not(.charging) {
       background: #ff6b81;
       color: ${colors.background};
@@ -506,8 +513,8 @@ in
     end
 
     hl.plugin.hyprbars.add_button({ bg_color = "rgb(ff6b81)", fg_color = "${rgb colors.background}", size = 12, icon = "", action = "hyprctl dispatch 'hl.dsp.window.close()'" })
-    hl.plugin.hyprbars.add_button({ bg_color = "rgb(f9e2af)", fg_color = "${rgb colors.background}", size = 12, icon = "", action = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })']] })
-    hl.plugin.hyprbars.add_button({ bg_color = "rgb(a6e3a1)", fg_color = "${rgb colors.background}", size = 12, icon = "", action = "hyprctl dispatch 'hl.dsp.group.toggle()'" })
+    hl.plugin.hyprbars.add_button({ bg_color = "rgb(f9e2af)", fg_color = "${rgb colors.background}", size = 12, icon = "", action = "hyprctl eval 'minimize_active()'" })
+    hl.plugin.hyprbars.add_button({ bg_color = "rgb(a6e3a1)", fg_color = "${rgb colors.background}", size = 12, icon = "", action = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })']] })
 
     hl.window_rule({ match = { float = true }, ["hyprbars:no_bar"] = true })
     hl.window_rule({ match = { focus = false }, ["hyprbars:bar_color"] = "${rgba colors.surface "dd"}", ["hyprbars:title_color"] = "${rgb colors.primary}" })
