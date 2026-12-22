@@ -33,7 +33,7 @@ in
       exec loginctl terminate-session "$XDG_SESSION_ID"
     fi
 
-    exec ${hyprctl} dispatch exit
+    exec ${hyprctl} dispatch 'hl.dsp.exit()'
   '';
   togglePowerMenu = pkgs.writeShellScriptBin "toggle-power-menu" ''
     set -eu

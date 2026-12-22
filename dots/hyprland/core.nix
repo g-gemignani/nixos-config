@@ -138,12 +138,15 @@ in
           text = "Lock";
           keybind = "l";
         }
-        {
-          label = "sleep";
-          action = "systemctl suspend";
-          text = "Sleep";
-          keybind = "s";
-        }
+      ]
+      # A QEMU guest resumes badly from suspend.
+      ++ lib.optional (!vm) {
+        label = "sleep";
+        action = "systemctl suspend";
+        text = "Sleep";
+        keybind = "s";
+      }
+      ++ [
         {
           label = "logout";
           action = "${logoutSession}";
