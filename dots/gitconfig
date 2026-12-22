@@ -1,6 +1,10 @@
 [user]
 	email = guglielmogemignani@gmail.com
 	name = g-gemignani
+# Work repositories live in ~/code. The file holds the work email. It is not in
+# this public repository, so make it by hand on the work VM.
+[includeIf "gitdir:~/code/"]
+	path = ~/.config/git/work
 [alias]
 	st = status
 	co = checkout

@@ -3,6 +3,14 @@
 # Exit on error and undefined variables
 set -euo pipefail
 
+for tool in gpg git; do
+    if ! command -v "$tool" >/dev/null; then
+        echo "Error: $tool is not installed. Run this script with:"
+        echo "  nix-shell -p git gnupg --run ./install.sh"
+        exit 1
+    fi
+done
+
 # Authenticate as sudo immediately
 sudo -v
 
@@ -20,7 +28,7 @@ echo "--- Starting GPG Restoration ---"
 # 2. Import Private/Public Keys
 if [ -f "$BACKUP_DIR/my_private_keys.asc" ]; then
     echo "Importing Secret Keys..."
-    gpg --import "$BACKUP_DIR/my_private_keys.asc"
+    gpg --batch --import "$BACKUP_DIR/my_private_keys.asc"
 else
     echo "Warning: my_private_keys.asc not found. Skipping key import."
 fi
@@ -46,9 +54,10 @@ for f in sshcontrol gpg-agent.conf gpg.conf common.conf; do
     fi
 done
 
-# 5. NixOS Specific Restart
-echo "Restarting GPG Agent (systemd)..."
-systemctl --user restart gpg-agent
+# 5. Stop the agent, so that it reads the restored files when it starts again.
+# A fresh machine has no gpg-agent systemd unit before the first rebuild.
+echo "Restarting GPG Agent..."
+gpgconf --kill gpg-agent
 
 # 6. Update TTY and Refresh Socket
 echo "Updating TTY and checking SSH connection..."
@@ -87,21 +96,34 @@ if ! git -C "$NIX_DIR" rev-parse --git-dir >/dev/null 2>&1; then
     exit 1
 fi
 
-# Pick the config that matches this host, or the only one the flake defines.
+# Use the configuration named like this host, or ask. A fresh machine is named
+# "nixos", and flakes are off there until the first rebuild.
 HOST_NAME="$(hostname)"
-FLAKE_HOST="$(
-    nix eval --raw "${NIX_DIR}#nixosConfigurations" --apply \
-      "cfgs:
-         let names = builtins.attrNames cfgs;
-         in if builtins.elem \"${HOST_NAME}\" names then \"${HOST_NAME}\"
-            else if builtins.length names == 1 then builtins.head names
-            else \"\"" 2>/dev/null || true
-)"
+mapfile -t HOSTS < <(
+    nix --extra-experimental-features "nix-command flakes" \
+        eval --raw "${NIX_DIR}#nixosConfigurations" \
+        --apply 'cfgs: builtins.concatStringsSep "\n" (builtins.attrNames cfgs) + "\n"'
+)
+
+if [ "${#HOSTS[@]}" -eq 0 ]; then
+    echo "Could not read the hosts from $NIX_DIR/flake.nix. The error is above."
+    exit 1
+fi
+
+FLAKE_HOST=""
+for host in "${HOSTS[@]}"; do
+    [ "$host" = "$HOST_NAME" ] && FLAKE_HOST="$host"
+done
 
 if [ -z "$FLAKE_HOST" ]; then
-    echo "Could not work out which config to build for host '$HOST_NAME'."
-    echo "Pick one by hand:"
-    echo "  sudo nixos-rebuild switch --flake \"$NIX_DIR#<host>\""
+    echo "No configuration is named '$HOST_NAME'. Pick the one for this machine:"
+    select FLAKE_HOST in "${HOSTS[@]}"; do
+        [ -n "$FLAKE_HOST" ] && break
+    done
+fi
+
+if [ -z "$FLAKE_HOST" ]; then
+    echo "No configuration picked."
     exit 1
 fi
 
