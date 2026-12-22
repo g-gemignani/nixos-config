@@ -60,21 +60,15 @@
   #
   #   ssh -p 2222 gemignani@localhost
   # QEMU forwards only 127.0.0.1:2222 on the host, so nothing else reaches it.
-  # network.nix binds sshd to loopback, which the forwarded traffic never hits.
+  # The module opens port 22 in the firewall.
   services.openssh = {
-    listenAddresses = lib.mkForce [
-      {
-        addr = "0.0.0.0";
-        port = 22;
-      }
-    ];
+    enable = true;
     settings = {
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
       PermitRootLogin = "no";
     };
   };
-  networking.firewall.allowedTCPPorts = [ 22 ];
 
   users.users.${username} = {
     # Fixed, because the installer copies ~/Coding in with this owner.

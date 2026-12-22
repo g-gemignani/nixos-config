@@ -20,6 +20,10 @@
   # Firmware updates for the laptop: fwupdmgr refresh, then fwupdmgr update.
   services.fwupd.enable = true;
 
+  # sops-nix derives the age key in .sops.yaml from the SSH host key. Nobody
+  # logs in over SSH, so make the key and do not run sshd.
+  services.openssh.generateHostKeys = true;
+
   # polkit and sudo are on by default. Only hyprlock needs a line: it must
   # authenticate against PAM to unlock the screen.
   security.pam.services.hyprlock = { };

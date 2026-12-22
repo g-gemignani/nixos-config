@@ -87,9 +87,15 @@ store is world readable. Put the whole `.ovpn` file in sops and name it with
 `secrets/vpn_secrets.yaml` is encrypted with sops. `.sops.yaml` gives the
 recipients: a GPG key, and the age key of the host.
 
-The host key comes from the SSH host key, so `sshd` must stay enabled. It
-listens on `127.0.0.1` only and the firewall does not open port 22. Nobody logs
-in over it. See the comment in `nixos/network.nix`.
+Either key opens the file. After you change the recipients, run this command
+on a machine that can already open the file:
+
+```bash
+sops updatekeys secrets/vpn_secrets.yaml
+```
+
+The age key comes from the SSH host key of the laptop.
+`services.openssh.generateHostKeys` makes that key, and `sshd` does not run.
 
 ## First install
 
