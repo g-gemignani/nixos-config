@@ -1,7 +1,7 @@
 # GNOME Shell visuals.
 #
 # The GTK theme, the icons, the cursor and the fonts already come from
-# dots/hyprland/themes. Home Manager writes those to the same dconf keys that
+# dots/hyprland/theme.nix. Home Manager writes those to the same dconf keys that
 # GNOME reads, so they carry over to this session at no extra cost. What they
 # do not touch is GNOME Shell itself: the top bar, the overview and the dash
 # are drawn by the shell, not by GTK. This file covers only that gap, plus

@@ -1,110 +1,25 @@
+# The Hyprland session: its services, packages and window manager settings.
+# The rest is in theme.nix, scripts.nix, keybinds.nix and idle-lock.nix.
 {
   config,
   lib,
   pkgs,
-  theme,
+  hyprlandTheme,
   ...
 }:
 
 let
-  terminal = lib.getExe config.programs.kitty.package;
+  theme = hyprlandTheme;
+  scripts = import ./scripts.nix { inherit config lib pkgs; };
+  inherit (scripts)
+    launchGnomeControlCenter
+    logoutSession
+    saveDisplayLayout
+    togglePowerMenu
+    ;
   vm = config.custom.hyprland.vm;
   hyprbars = pkgs.hyprlandPlugins.hyprbars;
-  lua = lib.generators.toLua { };
-  exec = command: "hl.dsp.exec_cmd(${lua command})";
-  cliphist = lib.getExe pkgs.cliphist;
-  wlCopy = lib.getExe' pkgs.wl-clipboard "wl-copy";
-  brightnessctl = lib.getExe pkgs.brightnessctl;
-  flameshot = lib.getExe pkgs.flameshot;
-  hyprctl = lib.getExe' config.wayland.windowManager.hyprland.package "hyprctl";
-  pgrep = lib.getExe' pkgs.procps "pgrep";
-  pkill = lib.getExe' pkgs.procps "pkill";
-  wlogoutExe = lib.getExe pkgs.wlogout;
-  thunarExe = lib.getExe pkgs.thunar;
-  pactl = lib.getExe' pkgs.pulseaudio "pactl";
-  launchGnomeControlCenter = pkgs.writeShellScript "launch-gnome-control-center" ''
-    set -eu
-
-    export XDG_CURRENT_DESKTOP=GNOME
-    export XDG_SESSION_DESKTOP=GNOME
-
-    exec ${lib.getExe pkgs.gnome-control-center}
-  '';
-  logoutSession = pkgs.writeShellScript "logout-session" ''
-    set -eu
-
-    if command -v uwsm >/dev/null 2>&1; then
-      exec uwsm stop
-    fi
-
-    if [ -n "''${XDG_SESSION_ID-}" ]; then
-      exec loginctl terminate-session "$XDG_SESSION_ID"
-    fi
-
-    exec ${hyprctl} dispatch exit
-  '';
-  togglePowerMenu = pkgs.writeShellScriptBin "toggle-power-menu" ''
-    set -eu
-
-    if ${pgrep} -x wlogout >/dev/null 2>&1; then
-      exec ${pkill} -x wlogout
-    fi
-
-    exec ${wlogoutExe} --buttons-per-row 3
-  '';
-  saveFullscreenScreenshot = pkgs.writeShellScript "save-fullscreen-screenshot" ''
-    set -eu
-
-    dir="$HOME/Pictures/Screenshots"
-    file="$dir/$(date +%Y-%m-%d-%H%M%S).png"
-
-    mkdir -p "$dir"
-    ${flameshot} full -p "$file"
-  '';
-  # Arrange the screens with wdisplays, then run this. It stores the layout as
-  # a kanshi profile for this set of screens, and kanshi applies it when the
-  # same screens are connected again.
-  # shortcut: rotation is not saved, add "transform" when a screen is rotated.
-  saveDisplayLayout = pkgs.writeShellApplication {
-    name = "save-display-layout";
-    runtimeInputs = [
-      pkgs.jq
-      pkgs.gnused
-      pkgs.coreutils
-      pkgs.systemd
-    ];
-    text = ''
-      conf="''${XDG_CONFIG_HOME:-$HOME/.config}/kanshi/config"
-      mkdir -p "$(dirname "$conf")"
-      touch "$conf"
-
-      monitors=$(${hyprctl} monitors all -j)
-      # kanshi matches a screen by "make model serial", so two screens on
-      # the same port get two profiles. An empty field is "Unknown" there.
-      outputs=$(jq -r '
-        def f: if . == "" then "Unknown" else . end;
-        sort_by(.name)[]
-        | "  output \"\(.make | f) \(.model | f) \(.serial | f)\" "
-          + (if .disabled then "disable"
-             else "enable mode \(.width)x\(.height)@\(.refreshRate)Hz position \(.x),\(.y) scale \(.scale)" end)
-      ' <<<"$monitors")
-      name="layout_$(jq -r '[.[] | .make + .model + .serial] | sort | join("|")' <<<"$monitors" | sha1sum | cut -c1-8)"
-
-      # Replace the profile of this set of screens, if one exists.
-      sed -i "/^profile $name {/,/^}/d" "$conf"
-      printf 'profile %s {\n%s\n}\n' "$name" "$outputs" >>"$conf"
-
-      systemctl --user reload-or-restart kanshi.service
-      echo "Saved $name to $conf"
-    '';
-  };
-  swayosd-client = lib.getExe' config.services.swayosd.package "swayosd-client";
   hyprlandTarget = "wayland-session@hyprland.desktop.target";
-  dimBrightness = "50%";
-  dimTimeoutSeconds = 60;
-  lockTimeoutSeconds = 300;
-  screenOffTimeoutSeconds = 360;
-  sleepTimeoutSeconds = 1800;
 in
 {
   fonts.fontconfig.enable = true;
@@ -273,51 +188,6 @@ in
     stylePath = pkgs.writeText "swayosd-style.css" theme.swayosdStyle;
   };
 
-  programs.hyprlock = {
-    enable = true;
-    settings = theme.hyprlockSettings;
-  };
-
-  services.hypridle = {
-    enable = true;
-    settings =
-      let
-        isLocked = "pgrep -x hyprlock > /dev/null";
-        hyprlock = lib.getExe config.programs.hyprlock.package;
-      in
-      {
-        general = {
-          lock_cmd = "if ! ${isLocked}; then ${hyprlock}; fi";
-          before_sleep_cmd = "loginctl lock-session";
-          after_sleep_cmd = "hyprctl dispatch dpms on" + lib.optionalString (!vm) "; ${brightnessctl} -r";
-          ignore_dbus_inhibit = false;
-        };
-        # The VM has no backlight, and a QEMU guest resumes badly from DPMS
-        # off or suspend. It does not lock on idle either: the host lock
-        # screen already guards it, so a second password only gets in the way.
-        listener = lib.optionals (!vm) [
-          {
-            timeout = dimTimeoutSeconds;
-            on-timeout = "${brightnessctl} -s s ${dimBrightness}";
-            on-resume = "${brightnessctl} -r";
-          }
-          {
-            timeout = lockTimeoutSeconds;
-            on-timeout = "loginctl lock-session";
-          }
-          {
-            timeout = screenOffTimeoutSeconds;
-            on-timeout = "hyprctl dispatch dpms off";
-            on-resume = "hyprctl dispatch dpms on; ${brightnessctl} -r";
-          }
-          {
-            timeout = sleepTimeoutSeconds;
-            on-timeout = "systemctl suspend";
-          }
-        ];
-      };
-  };
-
   programs.wofi = {
     enable = true;
     settings = theme.wofiSettings;
@@ -398,91 +268,15 @@ in
           rounding = 0,
         })
 
-        local mod = "SUPER"
-        local function key(k) return mod .. " + " .. k end
-
-        hl.bind(key("Return"), ${exec terminal})
-        hl.bind(key("B"), ${exec "google-chrome-stable"})
-        hl.bind(key("comma"), ${exec "${launchGnomeControlCenter}"})
-        hl.bind(key("N"), ${exec thunarExe})
-        -- Hyprland has no minimize. The yellow title bar button calls
-        -- minimize_active, which hides the window in special:minimized. A hidden
-        -- window comes back to its workspace when it gets focus, for example from
-        -- the SUPER + TAB switcher. SUPER + M brings back the last one hidden.
-        local minimizedFrom = {}
-        local busy = false
-        local function restoreWindow(w)
-          busy = true
-          local id = minimizedFrom[w.address] or hl.get_active_workspace().id
-          minimizedFrom[w.address] = nil
-          hl.dispatch(hl.dsp.focus({ window = "address:" .. w.address }))
-          hl.dispatch(hl.dsp.window.move({ workspace = tostring(id) }))
-          busy = false
-        end
-        function minimize_active()
-          local w = hl.get_active_window()
-          if not w or not w.workspace or w.workspace.special then return end
-          busy = true
-          minimizedFrom[w.address] = w.workspace.id
-          hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized" }))
-          hl.dispatch(hl.dsp.workspace.toggle_special("minimized"))
-          busy = false
-        end
-        hl.on("window.active", function(w)
-          if not busy and w and w.workspace and w.workspace.name == "special:minimized" then
-            restoreWindow(w)
-          end
-        end)
-        hl.bind(key("M"), function()
-          local wins = hl.get_windows({ workspace = "special:minimized" })
-          if #wins == 0 then return end
-          table.sort(wins, function(a, b) return a.focus_history_id < b.focus_history_id end)
-          restoreWindow(wins[1])
-        end)
-        hl.bind(key("SPACE"), ${exec "wofi --show drun"})
-        hl.bind(key("BackSpace"), ${exec (lib.getExe config.programs.hyprlock.package)})
-        hl.bind(key("L"), ${
-          exec ("loginctl lock-session" + lib.optionalString (!vm) " && systemctl suspend")
-        })
-        hl.bind(key("Q"), hl.dsp.window.close())
-        hl.bind(key("F"), hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
-        hl.bind(key("SHIFT + F"), hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))
-        hl.bind(key("V"), hl.dsp.window.float({ action = "toggle" }))
-        hl.bind(key("P"), hl.dsp.window.pseudo())
-        hl.bind(key("G"), hl.dsp.group.toggle())
-        hl.bind(key("bracketleft"), hl.dsp.group.prev())
-        hl.bind(key("bracketright"), hl.dsp.group.next())
-        hl.bind(key("SHIFT + V"), ${exec "${cliphist} list | wofi --dmenu | ${cliphist} decode | ${wlCopy}"})
-        -- SUPER + Left/Right go to the previous or next workspace.
-        hl.bind(key("left"), hl.dsp.focus({ workspace = "r-1" }))
-        hl.bind(key("right"), hl.dsp.focus({ workspace = "r+1" }))
-        hl.bind(key("up"), hl.dsp.focus({ direction = "up" }))
-        hl.bind(key("down"), hl.dsp.focus({ direction = "down" }))
-        hl.bind(key("SHIFT + up"), hl.dsp.window.move({ direction = "up" }))
-        hl.bind(key("SHIFT + down"), hl.dsp.window.move({ direction = "down" }))
-        -- SUPER + SHIFT + Left/Right take the window to the next workspace and follow it.
-        hl.bind(key("SHIFT + left"), hl.dsp.window.move({ workspace = "r-1" }))
-        hl.bind(key("SHIFT + right"), hl.dsp.window.move({ workspace = "r+1" }))
-        for i = 1, 5 do
-          hl.bind(key(i), hl.dsp.focus({ workspace = i }))
-          hl.bind(key("SHIFT + " .. i), hl.dsp.window.move({ workspace = i }))
-        end
-        hl.bind("Print", ${exec "${saveFullscreenScreenshot}"})
-        hl.bind("SHIFT + Print", ${exec "${flameshot} gui"})
-
-        hl.bind("XF86AudioRaiseVolume", ${exec "${pactl} set-sink-volume @DEFAULT_SINK@ +5%; ${swayosd-client} --output-volume +0"}, { locked = true, repeating = true })
-        hl.bind("XF86AudioLowerVolume", ${exec "${pactl} set-sink-volume @DEFAULT_SINK@ -5%; ${swayosd-client} --output-volume +0"}, { locked = true, repeating = true })
-        hl.bind("XF86AudioMute", ${exec "${pactl} set-sink-mute @DEFAULT_SINK@ toggle; ${swayosd-client} --output-volume +0"}, { locked = true })
-        hl.bind("XF86AudioMicMute", ${exec "${pactl} set-source-mute @DEFAULT_SOURCE@ toggle; ${swayosd-client} --input-volume +0"}, { locked = true })
-
-        hl.bind(key("mouse:272"), hl.dsp.window.drag(), { mouse = true })
-        hl.bind(key("mouse:273"), hl.dsp.window.resize(), { mouse = true })
       ''
-      # The VM has no backlight.
-      + lib.optionalString (!vm) ''
-        hl.bind("XF86MonBrightnessUp", ${exec "${brightnessctl} s +10%; ${swayosd-client} --brightness +0"}, { locked = true, repeating = true })
-        hl.bind("XF86MonBrightnessDown", ${exec "${brightnessctl} s 10%-; ${swayosd-client} --brightness +0"}, { locked = true, repeating = true })
-      ''
+      + import ./keybinds.nix {
+        inherit
+          config
+          lib
+          pkgs
+          scripts
+          ;
+      }
       # Short animations, because virgl renders slowly.
       + lib.optionalString vm ''
         for _, leaf in ipairs({ "windows", "windowsOut", "border", "fade", "workspaces" }) do

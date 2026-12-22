@@ -1,48 +1,51 @@
+# The colors, the fonts and the program styles of the Hyprland session. GTK, Qt
+# and the cursor in here also reach GNOME, see dots/gnome.nix.
 { lib, pkgs }:
 
-{
-  name,
-  colors,
-  sansFont,
-  monoFont,
-  surfaceOverlay,
-  wallpaper,
-  extraPackages ? [ ],
-  gtkThemeName ? "Materia-dark",
-  gtkThemePackage ? pkgs.materia-theme,
-  iconThemeName ? "Papirus-Dark",
-  iconThemePackage ? pkgs.papirus-icon-theme,
-  cursorName ? "Bibata-Modern-Ice",
-  cursorPackage ? pkgs.bibata-cursors,
-  cursorSize ? 24,
-}:
-
 let
+  colors = {
+    background = "#141218";
+    surface = "#211f24";
+    surfaceAlt = "#2b292f";
+    surfaceBright = "#36343a";
+    border = "#948f99";
+    text = "#d4d4d4";
+    muted = "#808080";
+    primary = "#d0bcff";
+  };
+  surfaceOverlay = "rgba(33, 31, 36, 0.84)";
+  sansFont = "Inter";
+  monoFont = "FiraCode Nerd Font";
+  gtkTheme = {
+    name = "Materia-dark";
+    package = pkgs.materia-theme;
+  };
   rgb = color: "rgb(${lib.removePrefix "#" color})";
   rgba = color: alpha: "rgba(${lib.removePrefix "#" color}${alpha})";
 in
 {
-  inherit name wallpaper;
+  wallpaper = ./wallpapers/dank-material-rain-anime.jpg;
 
-  packages = extraPackages;
+  packages = with pkgs; [
+    bibata-cursors
+    fira-code
+    inter
+    materia-theme
+    nerd-fonts.fira-code
+    papirus-icon-theme
+  ];
 
   gtk = {
     enable = true;
-    gtk4.theme = {
-      name = gtkThemeName;
-      package = gtkThemePackage;
-    };
+    gtk4.theme = gtkTheme;
     font = {
       name = sansFont;
       size = 11;
     };
-    theme = {
-      name = gtkThemeName;
-      package = gtkThemePackage;
-    };
+    theme = gtkTheme;
     iconTheme = {
-      name = iconThemeName;
-      package = iconThemePackage;
+      name = "Papirus-Dark";
+      package = pkgs.papirus-icon-theme;
     };
   };
 
@@ -56,9 +59,9 @@ in
     enable = true;
     gtk.enable = true;
     x11.enable = true;
-    package = cursorPackage;
-    name = cursorName;
-    size = cursorSize;
+    package = pkgs.bibata-cursors;
+    name = "Bibata-Modern-Ice";
+    size = 24;
   };
 
   makoSettings = {

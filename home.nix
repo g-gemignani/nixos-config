@@ -72,9 +72,6 @@
     # variable it held was set a second time in dots/bashrc anyway. That file
     # is the one place a shell variable lives. SSH_AUTH_SOCK is set there.
 
-    # One file in dots/hyprland/themes per theme. Only dank-material exists.
-    custom.hyprland.theme = "dank-material";
-
     # Home Manager owns ~/.config/mimeapps.list, so the default apps live here
     # and in the dots/ module of each app. The file is read-only: an app that
     # tries to make itself the default fails, and the change goes here.
