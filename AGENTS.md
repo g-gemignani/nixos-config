@@ -16,6 +16,11 @@ modules below.
 - Firewall, DNS and `sshd`: `nixos/network.nix`
 - Display manager, fonts, audio and portals: `nixos/desktop.nix`
 - Per-program user configuration: `dots/`, one file per program
+- Hyprland: `dots/hyprland/`. Key binds are in `keybinds.nix`, the lock screen
+  and the idle timers in `idle-lock.nix`, the helper scripts in `scripts.nix`,
+  the colors and styles in `theme.nix`, and the rest in `core.nix`
+- Compilers and language tools: the dev shell of each project, not this
+  repository
 
 ## Rules
 
@@ -40,8 +45,6 @@ modules below.
 - `nixos/vpn.nix` builds one `vpn-<key>.service` per entry in
   `vpn/regions.nix`. The `vpn` function in `dots/bashrc` takes the same key,
   so a new entry needs no shell change.
-- `custom.hyprland.theme` picks a file in `dots/hyprland/themes/`. The option
-  is an enum built by reading that directory, so a new file is a new choice.
 
 ## Before you hand back
 
@@ -49,5 +52,6 @@ modules below.
 nix fmt
 nix flake check
 nix eval --raw '.#nixosConfigurations.gemignani.config.system.build.toplevel.drvPath'
+nix eval --raw '.#nixosConfigurations.gemignani-vm.config.system.build.toplevel.drvPath'
 shellcheck --severity=warning install.sh dots/bashrc
 ```

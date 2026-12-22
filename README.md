@@ -1,7 +1,8 @@
 # nixos-config
 
-The NixOS and Home Manager configuration for one laptop. The system is built
-straight from this repository. Nothing is copied to `/etc/nixos`.
+The NixOS and Home Manager configuration for two machines: a laptop and a work
+VM. Each system is built straight from this repository. Nothing is copied to
+`/etc/nixos`.
 
 ## Layout
 
@@ -54,12 +55,11 @@ CI runs the same steps, plus a full evaluation of the system closure. It does
 not build the closure: GNOME, Hyprland, wine and steam do not fit on a free
 runner.
 
-## Themes
+## Theme
 
-`dots/hyprland/themes/` holds one theme per file, built by `mk-theme.nix`.
-`home.nix` selects one with `custom.hyprland.theme`. The terminal, kitty, does
-not follow the theme. `dots/kitty/` holds the same configuration as kitty on
-the host laptop.
+`dots/hyprland/theme.nix` holds the colors, the fonts and the program styles of
+the desktop. The terminal, kitty, does not follow it. `dots/kitty/` holds the
+same configuration as kitty on the host laptop.
 
 ## VPN
 
