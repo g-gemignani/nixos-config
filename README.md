@@ -84,15 +84,10 @@ store is world readable. Put the whole `.ovpn` file in sops and name it with
 
 ## Secrets
 
-`secrets/vpn_secrets.yaml` is encrypted with sops. `.sops.yaml` gives the
-recipients: a GPG key, and the age key of the host.
-
-Either key opens the file. After you change the recipients, run this command
-on a machine that can already open the file:
-
-```bash
-sops updatekeys secrets/vpn_secrets.yaml
-```
+`secrets/vpn_secrets.yaml` is encrypted with sops. Only the age key of the
+laptop opens it, and there is no spare key. If the laptop disk is lost, get the
+VPN login (`vpn_auth`) and the VPN profile (`vpn_24_ovpn`) from their providers
+again and make a new file.
 
 The age key comes from the SSH host key of the laptop.
 `services.openssh.generateHostKeys` makes that key, and `sshd` does not run.

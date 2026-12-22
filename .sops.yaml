@@ -5,7 +5,3 @@ creation_rules:
     key_groups:
       - age:
           - *host_key # Now the system itself can open it!
-        # In the same group as the age key, so either key opens the file. sops
-        # ignores a pgp entry beside key_groups.
-        pgp:
-          - 2A4284698A6EB6CB
