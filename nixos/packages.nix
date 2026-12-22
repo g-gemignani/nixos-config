@@ -5,7 +5,6 @@
   # List packages installed in system profile.
   # You can use https://search.nixos.org/ to find more packages (and options).
   environment.systemPackages = with pkgs; [
-    vim
     p7zip
     zip
     unzip
@@ -29,14 +28,8 @@
     # Pillow is for the viewer mod, which decodes images with python3 -I
     (python3.withPackages (ps: [ ps.pillow ]))
     uv
-    poetry
-    cargo
-    rustc
-    gcc
-    pkg-config
     code-cursor
     claude-code
-    networkmanagerapplet
     wdisplays
     # sops for encrypting/decrypting secrets stored in the repo
     sops
