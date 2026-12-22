@@ -66,11 +66,15 @@
       ./dots/zed.nix
     ];
 
-    # No home.sessionVariables here. Home Manager exports them from ~/.profile,
-    # and a GDM session starts through the systemd user manager, which never
-    # runs a login shell. So .profile is dead on this machine and every
-    # variable it held was set a second time in dots/bashrc anyway. That file
-    # is the one place a shell variable lives. SSH_AUTH_SOCK is set there.
+    # Home Manager exports these from ~/.profile. GNOME and UWSM both start
+    # through a login shell, so desktop apps and terminals get them too.
+    #
+    # Zed for every editor prompt: git, sudoedit, crontab -e. --wait blocks
+    # until the tab closes, so the caller reads the saved file.
+    home.sessionVariables = rec {
+      EDITOR = "zeditor --wait";
+      VISUAL = EDITOR;
+    };
 
     # Home Manager owns ~/.config/mimeapps.list, so the default apps live here
     # and in the dots/ module of each app. The file is read-only: an app that

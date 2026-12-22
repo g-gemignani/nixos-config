@@ -13,7 +13,7 @@ modules below.
 - Tunnel definitions: `vpn/regions.nix`, the one place a tunnel is named
 - Boot loader, the user and what both hosts share: `nixos/common.nix`
 - System packages and the modules that wrap one: `nixos/packages.nix`
-- Firewall, DNS and `sshd`: `nixos/network.nix`
+- Firewall and DNS: `nixos/network.nix`. `sshd` runs only on the VM: `nixos/vm.nix`
 - Display manager, fonts, audio and portals: `nixos/desktop.nix`
 - Per-program user configuration: `dots/`, one file per program
 - Hyprland: `dots/hyprland/`. Key binds are in `keybinds.nix`, the lock screen
@@ -39,9 +39,11 @@ modules below.
 
 - `~/.bashrc` comes from `programs.bash.initExtra`, which reads `dots/bashrc`.
   The build syntax-checks that file, so a broken line fails the rebuild.
-- Home Manager writes `home.sessionVariables` to `~/.profile`. A GDM session
-  starts through the systemd user manager and never runs a login shell, so
-  that file does nothing here. Shell variables belong in `dots/bashrc`.
+- Home Manager writes `home.sessionVariables` to `~/.profile`. Both desktop
+  sessions read it at login, so a change needs a new login. A variable that a
+  desktop app needs belongs there, not in `dots/bashrc`.
+- Hyprland uses a Lua configuration, so `hyprctl dispatch` takes Lua:
+  `hyprctl dispatch 'hl.dsp.exit()'`. The old form fails with a syntax error.
 - `nixos/vpn.nix` builds one `vpn-<key>.service` per entry in
   `vpn/regions.nix`. The `vpn` function in `dots/bashrc` takes the same key,
   so a new entry needs no shell change.

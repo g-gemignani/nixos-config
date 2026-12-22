@@ -48,4 +48,7 @@
     enable = true;
     enableSSHSupport = true;
   };
+  # GNOME starts its own SSH agent and takes SSH_AUTH_SOCK for it. Without it,
+  # the login shell points the whole session at gpg-agent.
+  services.gnome.gcr-ssh-agent.enable = false;
 }

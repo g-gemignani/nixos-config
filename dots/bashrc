@@ -4,10 +4,6 @@ bind '"\e[A":history-search-backward'
 bind '"\e[B":history-search-forward'
 export CODING_DIR="$HOME/Coding"
 export NIX_DIR="${NIX_DIR:-$HOME/nixos-config}"
-# Zed for every editor prompt: git, sudoedit, crontab -e. --wait blocks
-# until the tab closes, so the caller reads the saved file.
-export EDITOR="zeditor --wait"
-export VISUAL="$EDITOR"
 
 # The body runs in a subshell, so its cd never leaks into the calling shell.
 update_all() (
@@ -170,12 +166,6 @@ alias cdc='cd $CODING_DIR'
 # Runs in a subshell so the cd does not leak into the current shell.
 alias format-bank-excels='(cd $CODING_DIR/python && python3 -m unified_bank_statement -i ~/Downloads/ --history --auto)'
 alias format-bank-excels-preview='(cd $CODING_DIR/python && python3 -m unified_bank_statement -i ~/Downloads/ --history --auto --dry-run)'
-
-# Point SSH at the gpg-agent socket. This is the only place the variable is
-# set: Home Manager writes its own session variables to ~/.profile, and a GDM
-# session never runs a login shell, so that file is dead here.
-SSH_AUTH_SOCK=$(gpgconf --list-dirs agent-ssh-socket)
-export SSH_AUTH_SOCK
 
 # Tell GPG which terminal window to use for the password popup
 if tty -s; then
